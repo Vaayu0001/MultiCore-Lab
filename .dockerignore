@@ -7,5 +7,6 @@ __pycache__
 .DS_Store
 .pytest_cache
 
-# Keep local experiment history out of deployment
-results/
+# Exclude backups, but include benchmark results
+results/backups/
+results/*.backup

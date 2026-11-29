@@ -537,7 +537,7 @@
             <div class="card">
                 <p>Best Task Execution</p>
                 <h2 id="bestTask">--</h2>
-                <small>Task Parallelism</small>
+                <small id="bestTaskDetails">Task Parallelism</small>
             </div>
 
             <div class="card">
@@ -552,7 +552,8 @@
 
         <h2 class="section-title" id="data">Data Parallelism Analysis</h2>
 
-        <div class="benchmark-box">
+        {% if not public_read_only %}
+<div class="benchmark-box">
 
             <h3>Configure Data Parallelism Benchmark</h3>
 
@@ -576,13 +577,13 @@
                     <div class="config-field">
                         <label for="dataWarmup">Warm-up Runs</label>
                         <input type="number" id="dataWarmup"
-                            value="1" min="0" max="1" required>
+                            value="1" min="0" max="20" required>
                     </div>
 
                     <div class="config-field">
                         <label for="dataRuns">Benchmark Runs</label>
                         <input type="number" id="dataRuns"
-                            value="3" min="1" max="3" required>
+                            value="3" min="1" max="10" required>
                     </div>
 
                     <div class="config-field">
@@ -608,6 +609,7 @@
             </form>
 
         </div>
+{% endif %}
 
         <div class="charts">
 
@@ -634,11 +636,36 @@
 
         </div>
 
+        <!-- Data Parallelism Detailed Results -->
+
+        <h2 class="section-title">Data Parallelism Detailed Results</h2>
+
+        <div class="table-box">
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Threads</th>
+                        <th>Sequential (ms)</th>
+                        <th>Single Worker (ms)</th>
+                        <th>Parallel (ms)</th>
+                        <th>Speedup</th>
+                        <th>Efficiency</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+
+                <tbody id="dataTable"></tbody>
+            </table>
+
+        </div>
+
         <!-- Task Parallelism -->
 
         <h2 class="section-title" id="task">Task Parallelism Analysis</h2>
 
-        <div class="benchmark-box">
+        {% if not public_read_only %}
+<div class="benchmark-box">
 
             <h3>Configure Task Parallelism Benchmark</h3>
 
@@ -668,13 +695,13 @@
                     <div class="config-field">
                         <label for="taskWarmup">Warm-up Runs</label>
                         <input type="number" id="taskWarmup"
-                            value="1" min="0" max="1" required>
+                            value="1" min="0" max="20" required>
                     </div>
 
                     <div class="config-field">
                         <label for="taskRuns">Benchmark Runs</label>
                         <input type="number" id="taskRuns"
-                            value="3" min="1" max="3" required>
+                            value="3" min="1" max="10" required>
                     </div>
 
                     <div class="config-field">
@@ -700,6 +727,7 @@
             </form>
 
         </div>
+{% endif %}
 
         <div class="charts">
 
@@ -784,7 +812,7 @@
 
         <!-- Clear History Buttons -->
 
-        <div class="history-actions">
+        <div class="history-actions" {% if public_read_only %}style="display: none;"{% endif %}>
 
             <button type="button"
                 class="clear-data-button"
@@ -822,7 +850,7 @@
                         <th>Configuration</th>
                         <th>Status</th>
                         <th>Results</th>
-                        <th>Actions</th>
+                        {% if not public_read_only %}<th>Actions</th>{% endif %}
                     </tr>
                 </thead>
 
@@ -840,6 +868,7 @@
 
     <script>
 
+        const PUBLIC_READ_ONLY = {{ "true" if public_read_only else "false" }};
         const charts = {};
         let experimentHistory = [];
 
@@ -850,6 +879,28 @@
             }
 
             const ctx = document.getElementById(id);
+
+            function formatValue(value) {
+
+                const label = datasets[0]?.label || "";
+                const number = Number(value);
+
+                if (!Number.isFinite(number)) {
+                    return "N/A";
+                }
+
+                const formatted = number.toFixed(2);
+
+                if (label.includes("Efficiency")) {
+                    return formatted + "%";
+                }
+
+                if (label.includes("Speedup")) {
+                    return formatted + "x";
+                }
+
+                return formatted + " ms";
+            }
 
             charts[id] = new Chart(ctx, {
                 type: type,
@@ -863,11 +914,24 @@
                     plugins: {
                         legend: {
                             position: "bottom"
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return context.dataset.label + ": " +
+                                        formatValue(context.raw);
+                                }
+                            }
                         }
                     },
                     scales: {
                         y: {
-                            beginAtZero: true
+                            beginAtZero: true,
+                            ticks: {
+                                callback: function(value) {
+                                    return formatValue(value);
+                                }
+                            }
                         }
                     }
                 }
@@ -939,6 +1003,15 @@
             return value;
         }
 
+        function formatNumber(value) {
+
+            const number = Number(value);
+
+            return Number.isFinite(number)
+                ? number.toFixed(2)
+                : "N/A";
+        }
+
         async function runBenchmark(endpoint, payload, buttonId, statusId) {
 
             const button = document.getElementById(buttonId);
@@ -1001,11 +1074,11 @@
                         ),
 
                         warmup_runs: readNumber(
-                            "dataWarmup", 0, 1, "Warm-up runs"
+                            "dataWarmup", 0, 20, "Warm-up runs"
                         ),
 
                         benchmark_runs: readNumber(
-                            "dataRuns", 1, 3, "Benchmark runs"
+                            "dataRuns", 1, 10, "Benchmark runs"
                         ),
 
                         workers: readWorkers("dataWorkers", 4)
@@ -1056,11 +1129,11 @@
                         work_per_task: work,
 
                         warmup_runs: readNumber(
-                            "taskWarmup", 0, 1, "Warm-up runs"
+                            "taskWarmup", 0, 20, "Warm-up runs"
                         ),
 
                         benchmark_runs: readNumber(
-                            "taskRuns", 1, 3, "Benchmark runs"
+                            "taskRuns", 1, 10, "Benchmark runs"
                         ),
 
                         workers: readWorkers("taskWorkers", Math.min(tasks, 4))
@@ -1131,7 +1204,7 @@
                 const row = document.createElement("tr");
                 const cell = document.createElement("td");
 
-                cell.colSpan = 7;
+                cell.colSpan = PUBLIC_READ_ONLY ? 6 : 7;
                 cell.className = "history-empty";
 
                 cell.textContent = experimentHistory.length === 0
@@ -1232,22 +1305,24 @@
 
                 row.appendChild(resultCell);
 
-                const actionCell = document.createElement("td");
+                if (!PUBLIC_READ_ONLY) {
+                    const actionCell = document.createElement("td");
 
-                const deleteButton = document.createElement("button");
+                    const deleteButton = document.createElement("button");
 
-                deleteButton.type = "button";
-                deleteButton.className = "history-delete-button";
-                deleteButton.textContent = "Delete";
+                    deleteButton.type = "button";
+                    deleteButton.className = "history-delete-button";
+                    deleteButton.textContent = "Delete";
 
-                deleteButton.dataset.experimentId =
-                    experiment.experiment_id || "";
+                    deleteButton.dataset.experimentId =
+                        experiment.experiment_id || "";
 
-                deleteButton.disabled =
-                    !experiment.experiment_id;
+                    deleteButton.disabled =
+                        !experiment.experiment_id;
 
-                actionCell.appendChild(deleteButton);
-                row.appendChild(actionCell);
+                    actionCell.appendChild(deleteButton);
+                    row.appendChild(actionCell);
+                }
 
                 table.appendChild(row);
 
@@ -1405,8 +1480,6 @@
                     );
                 }
 
-                // Refresh charts, results and experiment history.
-
                 await loadDashboard();
 
                 status.textContent =
@@ -1533,6 +1606,100 @@
             loadExperimentHistory
         );
 
+        // Data Parallelism Results Table
+
+        function renderDataResults(dp) {
+
+            const table = document.getElementById("dataTable");
+
+            table.replaceChildren();
+
+            if (dp.length === 0) {
+
+                const tr = document.createElement("tr");
+                const td = document.createElement("td");
+
+                td.colSpan = 7;
+                td.className = "history-empty";
+                td.textContent = "No data benchmark results available.";
+
+                tr.appendChild(td);
+                table.appendChild(tr);
+
+                return;
+            }
+
+            dp.forEach(row => {
+
+                const tr = document.createElement("tr");
+
+                const singleWorker =
+                    row.single_worker_ms === "" ||
+                    row.single_worker_ms === null ||
+                    row.single_worker_ms === undefined
+                        ? "N/A"
+                        : formatNumber(row.single_worker_ms);
+
+                const values = [
+                    row.threads ?? "N/A",
+                    formatNumber(row.sequential_ms),
+                    singleWorker,
+                    formatNumber(row.parallel_ms),
+                    formatNumber(row.speedup) === "N/A"
+                        ? "N/A"
+                        : formatNumber(row.speedup) + "x",
+                    formatNumber(row.efficiency) === "N/A"
+                        ? "N/A"
+                        : formatNumber(row.efficiency) + "%",
+                    row.correctness || "N/A"
+                ];
+
+                values.forEach((value, index) => {
+
+                    const td = document.createElement("td");
+
+                    td.textContent = value;
+
+                    if (index === 6 && value === "PASSED") {
+                        td.className = "passed";
+                    }
+
+                    tr.appendChild(td);
+
+                });
+
+                table.appendChild(tr);
+
+            });
+        }
+
+
+        // Get results from the latest experiment only
+
+        function getLatestExperimentRows(rows) {
+
+            if (!Array.isArray(rows) || rows.length === 0) {
+                return [];
+            }
+
+            const latestExperimentId =
+                rows[rows.length - 1].experiment_id;
+
+            if (
+                latestExperimentId === undefined ||
+                latestExperimentId === null ||
+                String(latestExperimentId).trim() === ""
+            ) {
+                return [rows[rows.length - 1]];
+            }
+
+            return rows.filter(row =>
+                String(row.experiment_id) ===
+                String(latestExperimentId)
+            );
+        }
+
+
         // Load Dashboard Data
 
         async function loadDashboard() {
@@ -1547,23 +1714,36 @@
 
                 const data = await response.json();
 
-                const dp = data.data_parallelism || [];
-                const tp = data.task_parallelism || [];
+                // Get all saved results
 
-                // Overview cards
+                const allDp = data.data_parallelism || [];
+                const allTp = data.task_parallelism || [];
+
+                // Filter to the latest experiment separately
+
+                const dp = getLatestExperimentRows(allDp);
+                const tp = getLatestExperimentRows(allTp);
+
+                // Update Data Parallelism Results Table
+
+                renderDataResults(dp);
+
+                // Overview Cards
 
                 if (dp.length > 0) {
 
                     const speedup = dp.map(
                         row => Number(row.speedup)
-                    );
+                    ).filter(Number.isFinite);
 
                     document.getElementById("arraySize").textContent =
                         Number(dp[dp.length - 1].array_size)
                         .toLocaleString("en-IN");
 
                     document.getElementById("dataSpeedup").textContent =
-                        Math.max(...speedup).toFixed(2) + "x";
+                        speedup.length > 0
+                            ? Math.max(...speedup).toFixed(2) + "x"
+                            : "--";
 
                 } else {
 
@@ -1572,24 +1752,67 @@
 
                 }
 
+                // Best Task Execution
+                // Latest Experiment Only
+
+                const bestTaskElement =
+                    document.getElementById("bestTask");
+
+                const bestTaskDetails =
+                    document.getElementById("bestTaskDetails");
+
                 if (tp.length > 0) {
 
-                    const taskTimes = tp.map(
-                        row => Number(row.execution_ms)
+                    const validTaskRows = tp.filter(row =>
+                        row.execution_ms !== "" &&
+                        row.execution_ms !== null &&
+                        row.execution_ms !== undefined &&
+                        Number.isFinite(Number(row.execution_ms))
                     );
 
-                    const bestIndex = taskTimes.indexOf(
-                        Math.min(...taskTimes)
-                    );
+                    if (validTaskRows.length > 0) {
 
-                    document.getElementById("bestTask").textContent =
-                        tp[bestIndex].method;
+                        const bestTask = validTaskRows.reduce(
+                            (best, row) =>
+                                Number(row.execution_ms) <
+                                Number(best.execution_ms)
+                                    ? row
+                                    : best
+                        );
+
+                        bestTaskElement.textContent =
+                            bestTask.method || "N/A";
+
+                        let workerLabel;
+
+                        if (bestTask.method === "Sequential") {
+                            workerLabel = "Sequential baseline";
+                        } else if (
+                            bestTask.method === "Separate Threads"
+                        ) {
+                            workerLabel = `${bestTask.workers} threads`;
+                        } else {
+                            workerLabel = `${bestTask.workers} workers`;
+                        }
+
+                        bestTaskDetails.textContent =
+                            `${workerLabel} | ${formatNumber(bestTask.execution_ms)} ms`;
+
+                    } else {
+
+                        bestTaskElement.textContent = "--";
+                        bestTaskDetails.textContent = "Task Parallelism";
+
+                    }
 
                 } else {
 
-                    document.getElementById("bestTask").textContent = "--";
+                    bestTaskElement.textContent = "--";
+                    bestTaskDetails.textContent = "Task Parallelism";
 
                 }
+
+                // Correctness Status
 
                 const allRows = [...dp, ...tp];
 
@@ -1601,7 +1824,7 @@
                         ? "--"
                         : allPassed ? "PASSED" : "FAILED";
 
-                // Dashboard connection status
+                // Dashboard Connection Status
 
                 const dashboardStatus =
                     document.getElementById("dashboardStatus");
@@ -1610,55 +1833,81 @@
                 dashboardStatus.style.background = "#dcfce7";
                 dashboardStatus.style.color = "#15803d";
 
-                // Data Parallelism Charts
+
+                // =====================================
+                // DATA PARALLELISM CHARTS
+                // Latest Experiment Only
+                // =====================================
 
                 const threads = dp.map(
                     row => Number(row.threads)
                 );
 
+                const dataLabels = threads.map(
+                    t => t + " Threads"
+                );
+
+                // Execution Time Chart
+
                 createChart(
                     "executionChart",
                     "bar",
-                    threads.map(t => t + " Threads"),
+                    dataLabels,
                     [
                         {
                             label: "Sequential",
-                            data: dp.map(row => Number(row.sequential_ms))
+                            data: dp.map(row =>
+                                Number(row.sequential_ms)
+                            )
                         },
                         {
                             label: "Parallel",
-                            data: dp.map(row => Number(row.parallel_ms))
+                            data: dp.map(row =>
+                                Number(row.parallel_ms)
+                            )
                         }
                     ]
                 );
+
+                // Speedup Chart
 
                 createChart(
                     "speedupChart",
                     "line",
-                    threads.map(t => t + " Threads"),
+                    dataLabels,
                     [
                         {
                             label: "Speedup",
-                            data: dp.map(row => Number(row.speedup)),
+                            data: dp.map(row =>
+                                Number(row.speedup)
+                            ),
                             tension: 0.3
                         }
                     ]
                 );
+
+                // Efficiency Chart
 
                 createChart(
                     "efficiencyChart",
                     "line",
-                    threads.map(t => t + " Threads"),
+                    dataLabels,
                     [
                         {
                             label: "Efficiency (%)",
-                            data: dp.map(row => Number(row.efficiency)),
+                            data: dp.map(row =>
+                                Number(row.efficiency)
+                            ),
                             tension: 0.3
                         }
                     ]
                 );
 
-                // Task Parallelism Charts
+
+                // =====================================
+                // TASK PARALLELISM CHARTS
+                // Latest Experiment Only
+                // =====================================
 
                 const methods = tp.map(
                     row => row.method
@@ -1667,6 +1916,8 @@
                 const taskTimes = tp.map(
                     row => Number(row.execution_ms)
                 );
+
+                // Execution Time Chart
 
                 createChart(
                     "taskExecutionChart",
@@ -1680,6 +1931,8 @@
                     ]
                 );
 
+                // Speedup Chart
+
                 createChart(
                     "taskSpeedupChart",
                     "bar",
@@ -1687,10 +1940,14 @@
                     [
                         {
                             label: "Speedup",
-                            data: tp.map(row => Number(row.speedup))
+                            data: tp.map(row =>
+                                Number(row.speedup)
+                            )
                         }
                     ]
                 );
+
+                // Efficiency Chart
 
                 createChart(
                     "taskEfficiencyChart",
@@ -1708,7 +1965,11 @@
                     ]
                 );
 
-                // Task Results Table
+
+                // =====================================
+                // TASK RESULTS TABLE
+                // Latest Experiment Only
+                // =====================================
 
                 const table = document.getElementById("taskTable");
 
@@ -1721,7 +1982,8 @@
 
                     td.colSpan = 6;
                     td.className = "history-empty";
-                    td.textContent = "No task benchmark results available.";
+                    td.textContent =
+                        "No task benchmark results available.";
 
                     tr.appendChild(td);
                     table.appendChild(tr);
@@ -1733,14 +1995,21 @@
                         const tr = document.createElement("tr");
 
                         const values = [
-                            row.method,
-                            row.workers,
-                            Number(row.execution_ms).toFixed(2),
-                            Number(row.speedup).toFixed(2) + "x",
+                            row.method || "N/A",
+                            row.workers ?? "N/A",
+                            formatNumber(row.execution_ms),
+
+                            formatNumber(row.speedup) === "N/A"
+                                ? "N/A"
+                                : formatNumber(row.speedup) + "x",
+
                             row.efficiency === ""
                                 ? "N/A"
-                                : Number(row.efficiency).toFixed(2) + "%",
-                            row.correctness
+                                : formatNumber(row.efficiency) === "N/A"
+                                    ? "N/A"
+                                    : formatNumber(row.efficiency) + "%",
+
+                            row.correctness || "N/A"
                         ];
 
                         values.forEach((value, index) => {
@@ -1763,6 +2032,7 @@
                 }
 
                 // Refresh Experiment History
+                // All historical experiments remain available
 
                 await loadExperimentHistory();
 
