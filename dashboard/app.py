@@ -25,6 +25,10 @@ ENABLE_BENCHMARKS = (
     os.environ.get("ENABLE_BENCHMARKS", "false").lower() == "true"
 )
 
+PUBLIC_READ_ONLY = (
+    os.environ.get("PUBLIC_READ_ONLY", "false").lower() == "true"
+)
+
 MAX_ARRAY_SIZE = int(os.environ.get("MAX_ARRAY_SIZE", "50000000"))
 MAX_WORKERS = int(os.environ.get("MAX_WORKERS", "256"))
 MAX_WARMUP_RUNS = int(os.environ.get("MAX_WARMUP_RUNS", "20"))
@@ -391,7 +395,7 @@ def run_program(program, arguments):
 @app.route("/")
 def home():
 
-    return render_template("index.html")
+    return render_template("index.html", public_read_only=PUBLIC_READ_ONLY)
 
 
 @app.route("/api/data")
@@ -425,6 +429,10 @@ def get_experiments():
 
 @app.route("/api/experiments/<experiment_id>", methods=["DELETE"])
 def delete_experiment(experiment_id):
+    if PUBLIC_READ_ONLY:
+        return jsonify({
+            "error": "History deletion is disabled on this server"
+        }), 403
 
     if not benchmark_lock.acquire(blocking=False):
 
@@ -589,6 +597,10 @@ def delete_experiment(experiment_id):
 
 @app.route("/api/experiments", methods=["DELETE"])
 def clear_history():
+    if PUBLIC_READ_ONLY:
+        return jsonify({
+            "error": "History deletion is disabled on this server"
+        }), 403
 
     data = request.get_json(silent=True)
 
